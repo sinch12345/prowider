@@ -1,0 +1,4 @@
+-- Quota can never go negative or exceed the monthly limit, even if app code has a bug
+ALTER TABLE "Provider"
+  ADD CONSTRAINT "provider_quota_used_range"
+  CHECK ("quotaUsed" >= 0 AND "quotaUsed" <= "monthlyQuota");

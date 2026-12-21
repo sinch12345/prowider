@@ -2,6 +2,10 @@
   "name": "prowider",
   "version": "0.1.0",
   "private": true,
+
+  "prisma": {
+  "seed": "tsx prisma/seed.ts"
+},
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -24,6 +28,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

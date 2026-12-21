@@ -7,3 +7,196 @@ datasource db {
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
+
+// ---------- Enums ----------
+
+enum LeadStatus {
+  ASSIGNED
+  PENDING_ALLOCATION
+}
+
+enum AssignmentRole {
+  MANDATORY
+  ROTATION
+}
+
+enum RuleType {
+  MANDATORY
+  POOL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum SubscriptionStatus {
+  INACTIVE
+  PENDING
+  ACTIVE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+// ---------- Core ----------
+
+model Service {
+  id              Int      @id @default(autoincrement())
+  name            String   @unique
+  leadsPerEnquiry Int      @default(3)
+  createdAt       DateTime @default(now())
+
+  providers ProviderService[]
+  rules     AllocationRule[]
+  leads     Lead[]
+  cursor    RotationCursor?
+}
+
+model Provider {
+  id           Int     @id @default(autoincrement())
+  name         String  @unique
+  email        String  @unique
+  isActive     Boolean @default(true)
+
+  // Quota: atomic counter + the month it belongs to (e.g. "2026-12")
+  monthlyQuota Int     @default(10)
+  quotaUsed    Int     @default(0)
+  quotaPeriod  String
+
+  subscriptionStatus      SubscriptionStatus @default(INACTIVE)
+  subscriptionActivatedAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  services    ProviderService[]
+  rules       AllocationRule[]
+  assignments LeadAssignment[]
+  payments    Payment[]
+}
+
+model ProviderService {
+  providerId Int
+  serviceId  Int
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([providerId, serviceId])
+  @@index([serviceId])
+}
+
+// ---------- Allocation rules (persisted) ----------
+
+model AllocationRule {
+  id         Int      @id @default(autoincrement())
+  serviceId  Int
+  providerId Int
+  type       RuleType
+
+  service  Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, providerId])
+  @@index([serviceId, type])
+}
+
+model RotationCursor {
+  serviceId Int      @id
+  position  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+}
+
+// ---------- Leads ----------
+
+model Lead {
+  id           Int        @id @default(autoincrement())
+  customerName String
+  mobile       String
+  city         String
+  serviceId    Int
+  description  String
+  status       LeadStatus @default(PENDING_ALLOCATION)
+  pendingReason String?
+  createdAt    DateTime   @default(now())
+  allocatedAt  DateTime?
+
+  service     Service          @relation(fields: [serviceId], references: [id])
+  assignments LeadAssignment[]
+
+  // Same mobile cannot enquire twice for the same service
+  @@unique([mobile, serviceId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model LeadAssignment {
+  id         Int            @id @default(autoincrement())
+  leadId     Int
+  providerId Int
+  role       AssignmentRole
+  assignedAt DateTime       @default(now())
+
+  notificationStatus    NotificationStatus @default(PENDING)
+  notificationAttempts  Int                @default(0)
+  lastNotificationError String?
+  notifiedAt            DateTime?
+
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  provider Provider @relation(fields: [providerId], references: [id])
+
+  // A provider can never get the same lead twice
+  @@unique([leadId, providerId])
+  @@index([providerId, assignedAt])
+  @@index([notificationStatus])
+}
+
+// ---------- Payments and webhooks ----------
+
+model Payment {
+  id             String        @id @default(cuid())
+  providerId     Int
+  amountPaise    Int
+  currency       String        @default("INR")
+  status         PaymentStatus @default(PENDING)
+  gatewayOrderId String        @unique
+  failureReason  String?
+  createdAt      DateTime      @default(now())
+  paidAt         DateTime?
+
+  provider Provider       @relation(fields: [providerId], references: [id])
+  events   PaymentEvent[]
+
+  @@index([providerId])
+  @@index([status])
+}
+
+model PaymentEvent {
+  id             String   @id @default(cuid())
+  eventId        String   @unique // idempotency key from the gateway
+  paymentId      String?
+  type           String
+  payload        Json
+  duplicateCount Int      @default(0)
+  receivedAt     DateTime @default(now())
+
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+}
+
+model WebhookLog {
+  id        Int      @id @default(autoincrement())
+  eventId   String?
+  outcome   String // PROCESSED | DUPLICATE | INVALID_SIGNATURE | FAILED_PAYMENT | BAD_REQUEST
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

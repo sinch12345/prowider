@@ -10,7 +10,7 @@ export async function getChangeSignature(): Promise<string> {
       (SELECT COALESCE(SUM("quotaUsed"), 0) FROM "Provider")::text || ':' ||
       (SELECT COALESCE(SUM("monthlyQuota"), 0) FROM "Provider")::text || ':' ||
       (SELECT COUNT(*) FROM "Provider" WHERE "isActive")::text || ':' ||
-      (SELECT COUNT(*) FROM "Provider" WHERE "subscriptionStatus"::text = 'ACTIVE')::text
+      (SELECT COALESCE(string_agg(left("subscriptionStatus"::text, 1), '' ORDER BY id), '') FROM "Provider")
       AS sig`;
   return `${rows[0].sig}:${currentPeriod()}`;
 }

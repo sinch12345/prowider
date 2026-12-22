@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import ProviderSection, { type ProviderSummary } from "./ProviderSection";
+import { useLiveUpdates } from "@/lib/useLiveUpdates";
 
 type Service = { id: number; name: string };
 
@@ -11,8 +12,10 @@ export default function DashboardPage() {
   const [period, setPeriod] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
-  // Bumping this refetches everything (Step 6 will bump it on live updates)
   const [version, setVersion] = useState(0);
+
+  // Live updates: any server-side change bumps `version`, which refetches everything
+  const live = useLiveUpdates(() => setVersion((v) => v + 1));
 
   useEffect(() => {
     fetch("/api/services")
@@ -41,11 +44,19 @@ export default function DashboardPage() {
     };
   }, [version]);
 
+  const badge =
+    live === "live"
+      ? { text: "Live", cls: "bg-green-100 text-green-800" }
+      : live === "polling"
+      ? { text: "Live (polling)", cls: "bg-amber-100 text-amber-800" }
+      : { text: "Connecting...", cls: "bg-gray-100 text-gray-600" };
+
   return (
     <main className="mx-auto max-w-5xl space-y-4 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Provider Dashboard</h1>
         <div className="flex items-center gap-3 text-sm text-gray-500">
+          <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge.cls}`}>{badge.text}</span>
           {period && <span>Quota month: {period}</span>}
           <button
             className="rounded border border-gray-300 px-2 py-1"

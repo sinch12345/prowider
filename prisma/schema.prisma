@@ -147,6 +147,7 @@ model LeadAssignment {
   notificationAttempts  Int                @default(0)
   lastNotificationError String?
   notifiedAt            DateTime?
+  notificationLockedUntil DateTime?
 
   lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
   provider Provider @relation(fields: [providerId], references: [id])
@@ -199,4 +200,10 @@ model WebhookLog {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

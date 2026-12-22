@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { leadSchema } from "@/lib/validation";
 import { submitLead } from "@/lib/allocation";
+import { after } from "next/server";
+import { notifyLead } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,11 @@ export async function POST(req: Request) {
         { error: `You have already submitted an enquiry for ${service.name} with this mobile number.` },
         { status: 409 }
       );
+    }
+
+     if (result.outcome === "ASSIGNED") {
+      // Runs after the response is sent; a failure here never affects the lead
+      after(() => notifyLead(result.leadId));
     }
 
     // PENDING still counts as success for the customer: the lead is saved.
